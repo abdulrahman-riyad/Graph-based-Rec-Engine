@@ -109,9 +109,10 @@ async def get_trending_products(
         from ....database import db_manager
 
         with db_manager.get_session() as session:
-            result = session.run("""
+            # Build duration string in the query to avoid parameter type issues
+            result = session.run(f"""
                 MATCH (c:Customer)-[r:PURCHASED]->(p:Product)
-                WHERE COALESCE(r.purchase_date, r.date) > datetime() - duration({days: $days})
+                WHERE COALESCE(r.purchase_date, r.date) > datetime() - duration('P{days}D')
                 WITH p,
                      count(distinct c) as recent_buyers,
                      sum(COALESCE(r.quantity, 1)) as recent_sales
@@ -127,7 +128,7 @@ async def get_trending_products(
                        recent_buyers * 10 + recent_sales as trend_score
                 ORDER BY trend_score DESC
                 LIMIT $limit
-            """, days=f"P{days}D", limit=limit)
+            """, limit=limit)
 
             recommendations = []
             for i, record in enumerate(result):

@@ -4,7 +4,7 @@ Complete Pydantic models for request/response schemas
 All classes needed by endpoints are included here
 """
 
-from pydantic import BaseModel, ConfigDict, Field, validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 from enum import Enum
@@ -58,7 +58,7 @@ class Product(BaseModel):
     brand: Optional[str] = None
     price: Optional[float] = Field(None, ge=0)
     description: Optional[str] = None
-    features: Optional[List[str]] = []
+    features: Optional[List[str]] = Field(default_factory=list)
     rating: Optional[float] = Field(None, ge=0, le=5)
     review_count: Optional[int] = Field(None, ge=0)
     stock_quantity: Optional[int] = Field(None, ge=0)
@@ -71,10 +71,11 @@ class Product(BaseModel):
     purchase_count: Optional[int] = 0
     revenue: Optional[float] = 0
     popularity_score: Optional[float] = 0
+    overall_score: Optional[float] = 0
     trend: Optional[str] = "stable"  # up, down, stable
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "sku": "PROD-001",
                 "title": "Premium Wireless Headphones",
@@ -85,6 +86,7 @@ class Product(BaseModel):
                 "review_count": 324
             }
         }
+    )
 
 
 class Customer(BaseModel):
@@ -93,6 +95,7 @@ class Customer(BaseModel):
     email: Optional[str] = None
     name: Optional[str] = None
     segment: Optional[str] = None
+    country: Optional[str] = None
     created_at: Optional[datetime] = None
 
     # Behavioral metrics
@@ -100,15 +103,17 @@ class Customer(BaseModel):
     purchase_count: Optional[int] = Field(None, ge=0)
     avg_order_value: Optional[float] = Field(None, ge=0)
     days_since_last_purchase: Optional[int] = None
-    favorite_categories: Optional[List[str]] = []
+    last_purchase_date: Optional[datetime] = None
+    favorite_categories: Optional[List[str]] = Field(default_factory=list)
+    churn_risk: Optional[str] = None  # Active, Low, Medium, High, Churned, New, Unknown
 
     # RFM scores
     recency_score: Optional[int] = Field(None, ge=1, le=5)
     frequency_score: Optional[int] = Field(None, ge=1, le=5)
     monetary_score: Optional[int] = Field(None, ge=1, le=5)
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "customer_id": "CUST-12345",
                 "email": "customer@example.com",
@@ -117,6 +122,7 @@ class Customer(BaseModel):
                 "purchase_count": 12
             }
         }
+    )
 
 
 class Recommendation(BaseModel):
@@ -135,8 +141,8 @@ class Recommendation(BaseModel):
     image_url: Optional[str] = None
     discount_percentage: Optional[float] = None
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "sku": "PROD-002",
                 "title": "Bluetooth Speaker",
@@ -148,6 +154,7 @@ class Recommendation(BaseModel):
                 "explanation": ["Frequently bought together", "Similar to your purchases"]
             }
         }
+    )
 
 
 # ============================================================
@@ -164,8 +171,9 @@ class RecommendationRequest(BaseModel):
     price_range: Optional[Dict[str, float]] = None
     exclude_purchased: bool = True
 
-    @validator('price_range')
-    def validate_price_range(cls, v):
+    @field_validator('price_range')
+    @classmethod
+    def validate_price_range(cls, v: Optional[Dict[str, float]]) -> Optional[Dict[str, float]]:
         if v and ('min' not in v or 'max' not in v):
             raise ValueError('price_range must contain min and max')
         if v and v['min'] > v['max']:
@@ -196,8 +204,8 @@ class CustomerSegmentResponse(BaseModel):
     total_revenue: float
     growth_rate: Optional[float] = None
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "segment_name": "Champions",
                 "customer_count": 245,
@@ -207,6 +215,7 @@ class CustomerSegmentResponse(BaseModel):
                 "total_revenue": 847411.10
             }
         }
+    )
 
 
 class ProductPerformance(BaseModel):
@@ -222,8 +231,8 @@ class ProductPerformance(BaseModel):
     profit_margin: Optional[float] = None
     trend: str  # up, down, stable
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "sku": "PROD-001",
                 "title": "Premium Headphones",
@@ -235,6 +244,7 @@ class ProductPerformance(BaseModel):
                 "trend": "up"
             }
         }
+    )
 
 
 class BasketAnalysis(BaseModel):
@@ -246,8 +256,8 @@ class BasketAnalysis(BaseModel):
     lift: float
     frequency: int
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "product_a": "Laptop",
                 "product_b": "Mouse",
@@ -257,6 +267,7 @@ class BasketAnalysis(BaseModel):
                 "frequency": 156
             }
         }
+    )
 
 
 class RevenueAnalytics(BaseModel):
@@ -270,8 +281,8 @@ class RevenueAnalytics(BaseModel):
     revenue_by_segment: Optional[Dict[str, float]] = None
     forecast: Optional[List[Dict[str, Any]]] = None
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "total_revenue": 1234567.89,
                 "order_count": 4567,
@@ -282,6 +293,7 @@ class RevenueAnalytics(BaseModel):
                 ]
             }
         }
+    )
 
 
 class DashboardSummary(BaseModel):
@@ -305,8 +317,8 @@ class DashboardSummary(BaseModel):
     database_status: str = "operational"
     last_update: Optional[datetime] = None
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "total_customers": 10000,
                 "total_products": 5000,
@@ -320,6 +332,7 @@ class DashboardSummary(BaseModel):
                 "last_update": "2024-01-01T12:00:00"
             }
         }
+    )
 
 
 class HealthCheck(BaseModel):
@@ -331,8 +344,8 @@ class HealthCheck(BaseModel):
     node_count: Optional[int] = None
     relationship_count: Optional[int] = None
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "status": "healthy",
                 "database": "connected",
@@ -342,6 +355,7 @@ class HealthCheck(BaseModel):
                 "relationship_count": 5000000
             }
         }
+    )
 
 
 # ============================================================

@@ -192,7 +192,7 @@ class CustomerService:
                 return 'High'
             else:
                 return 'Churned'
-        except:
+        except (ValueError, TypeError, AttributeError):
             return 'Unknown'
 
     @staticmethod
@@ -210,7 +210,7 @@ class CustomerService:
                 if isinstance(last_purchase, str):
                     last_purchase = datetime.fromisoformat(last_purchase.replace('Z', '+00:00'))
                 days_since = (datetime.now() - last_purchase).days
-            except:
+            except (ValueError, TypeError, AttributeError):
                 pass
 
         # Segment logic
@@ -318,17 +318,17 @@ class CustomerService:
                 metrics = dict(result)
 
                 # Calculate additional metrics
-                if metrics['first_purchase'] and metrics['last_purchase']:
+                if metrics.get('first_purchase') and metrics.get('last_purchase'):
                     try:
                         first = datetime.fromisoformat(str(metrics['first_purchase']).replace('Z', '+00:00'))
                         last = datetime.fromisoformat(str(metrics['last_purchase']).replace('Z', '+00:00'))
                         metrics['customer_lifetime_days'] = (last - first).days
                         metrics['days_since_last_purchase'] = (datetime.now() - last).days
-                    except:
+                    except (ValueError, TypeError, AttributeError):
                         pass
 
                 # Purchase frequency
-                if metrics['customer_lifetime_days'] and metrics['customer_lifetime_days'] > 0:
+                if metrics.get('customer_lifetime_days') and metrics['customer_lifetime_days'] > 0:
                     metrics['purchase_frequency'] = metrics['total_purchases'] / (
                                 metrics['customer_lifetime_days'] / 30)
 

@@ -143,12 +143,13 @@ async def get_conversion_funnel(
         from ....database import db_manager
 
         with db_manager.get_session() as session:
-            result = session.run("""
+            # Build duration string in the query to avoid parameter type issues
+            result = session.run(f"""
                 // This would require session/event data
                 // Simplified version
                 MATCH (c:Customer)
                 OPTIONAL MATCH (c)-[r:PURCHASED]->()
-                WHERE r.purchase_date > datetime() - duration({days: $days})
+                WHERE r.purchase_date > datetime() - duration('P{days}D')
                 WITH count(distinct c) as total_customers,
                      count(distinct CASE WHEN r IS NOT NULL THEN c END) as purchasers
 
@@ -157,7 +158,7 @@ async def get_conversion_funnel(
                        CASE WHEN total_customers > 0 
                             THEN purchasers * 100.0 / total_customers 
                             ELSE 0 END as conversion_rate
-            """, days=f"P{days}D").single()
+            """).single()
 
             return {
                 'total_customers': result['total_customers'] if result else 0,

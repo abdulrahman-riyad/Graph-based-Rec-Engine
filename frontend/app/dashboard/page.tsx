@@ -1,48 +1,35 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import StatsCard from '@/components/dashboard/StatsCard'
 import RevenueChart from '@/components/dashboard/RevenueChart'
 import CustomerSegments from '@/components/dashboard/CustomerSegments'
 import ProductPerformance from '@/components/dashboard/ProductPerformance'
 import RecommendationEngine from '@/components/dashboard/RecommendationEngine'
 import ActivityFeed from '@/components/dashboard/ActivityFeed'
-import { fetchDashboardSummary, fetchCustomerSegments, fetchRevenueAnalytics } from '@/lib/api'
 import {
-  TrendingUp,
+  fetchDashboardSummary,
+  fetchCustomerSegments,
+  fetchRevenueAnalytics,
+  DashboardSummary,
+  CustomerSegment,
+  RevenueData
+} from '@/lib/api'
+import {
   Users,
   ShoppingBag,
   DollarSign,
   Package,
-  Activity,
-  Zap,
-  Award
 } from 'lucide-react'
 
-interface DashboardData {
-  total_customers: number
-  total_products: number
-  total_purchases: number
-  total_revenue: number
-  revenue_30d: number
-  revenue_growth_30d: number
-  active_customers_30d: number
-  new_customers_30d: number
-  database_status: string
-}
-
 export default function Dashboard() {
-  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
-  const [customerSegments, setCustomerSegments] = useState<any[]>([])
-  const [revenueData, setRevenueData] = useState<any>(null)
+  const [dashboardData, setDashboardData] = useState<DashboardSummary | null>(null)
+  const [customerSegments, setCustomerSegments] = useState<CustomerSegment[]>([])
+  const [revenueData, setRevenueData] = useState<RevenueData | null>(null)
   const [loading, setLoading] = useState(true)
   const [timeRange, setTimeRange] = useState('30d')
 
-  useEffect(() => {
-    loadDashboardData()
-  }, [timeRange])
-
-  const loadDashboardData = async () => {
+  const loadDashboardData = useCallback(async () => {
     try {
       setLoading(true)
 
@@ -93,7 +80,11 @@ export default function Dashboard() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [timeRange])
+
+  useEffect(() => {
+    loadDashboardData()
+  }, [loadDashboardData])
 
   const stats = [
     {

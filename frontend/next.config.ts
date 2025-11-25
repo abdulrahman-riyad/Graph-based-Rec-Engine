@@ -1,12 +1,26 @@
-/** @type {import('next').NextConfig} */
-const nextConfig = {
+import type { NextConfig } from 'next'
+
+const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Enable standalone output for Docker deployments
+  output: 'standalone',
   typescript: {
-    ignoreBuildErrors: true,
+    // Report TypeScript errors but don't fail the build
+    ignoreBuildErrors: false,
   },
   eslint: {
-    ignoreDuringBuilds: true,
+    // Report ESLint errors but don't fail the build
+    ignoreDuringBuilds: false,
+  },
+  // Image optimization settings
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: '**',
+      },
+    ],
   },
 }
 
-module.exports = nextConfig
+export default nextConfig

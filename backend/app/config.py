@@ -60,10 +60,11 @@ class Settings(BaseSettings):
     # Python path (for compatibility)
     pythonpath: Optional[str] = "./"
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = False
-        extra = "allow"  # Allow extra fields to prevent validation errors
+    model_config = {
+        "env_file": ".env",
+        "case_sensitive": False,
+        "extra": "allow"  # Allow extra fields to prevent validation errors
+    }
 
 
 # Create settings instance

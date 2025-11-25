@@ -1,14 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts'
-import { Users, Star, TrendingUp, AlertCircle } from 'lucide-react'
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
+import { Users, Star, TrendingUp, AlertCircle, LucideIcon } from 'lucide-react'
+import { CustomerSegment } from '@/lib/api'
 
 interface CustomerSegmentsProps {
-  data: any[];
+  data: CustomerSegment[];
 }
 
-const segmentIcons: Record<string, any> = {
+const segmentIcons: Record<string, LucideIcon> = {
   'Champions': Star,
   'Loyal Customers': TrendingUp,
   'At Risk': AlertCircle,
@@ -46,7 +47,18 @@ export default function CustomerSegments({ data }: CustomerSegmentsProps) {
     color: colors[index % colors.length]
   }))
 
-  const CustomTooltip = ({ active, payload }: any) => {
+  interface SegmentPayload {
+    name: string;
+    value: number;
+    percentage: number;
+  }
+
+  interface TooltipProps {
+    active?: boolean;
+    payload?: Array<{ payload: SegmentPayload }>;
+  }
+
+  const CustomTooltip = ({ active, payload }: TooltipProps) => {
     if (active && payload && payload[0]) {
       const segment = payload[0].payload
       return (

@@ -14,9 +14,10 @@ import {
   Legend
 } from 'recharts'
 import { TrendingUp, DollarSign, Calendar } from 'lucide-react'
+import { RevenueData } from '@/lib/api'
 
 interface RevenueChartProps {
-  data: any;
+  data: RevenueData | null;
 }
 
 export default function RevenueChart({ data }: RevenueChartProps) {
@@ -39,14 +40,24 @@ export default function RevenueChart({ data }: RevenueChartProps) {
   }
 
   // Transform data for the chart
-  const chartData = data.daily_revenue.map((item: any) => ({
+  const chartData = data.daily_revenue.map((item) => ({
     date: new Date(item.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
     revenue: item.revenue,
     orders: item.orders,
     profit: item.revenue * 0.3 // Assuming 30% profit margin
   }))
 
-  const CustomTooltip = ({ active, payload, label }: any) => {
+  interface TooltipPayloadItem {
+    value?: number;
+  }
+
+  interface TooltipProps {
+    active?: boolean;
+    payload?: TooltipPayloadItem[];
+    label?: string;
+  }
+
+  const CustomTooltip = ({ active, payload, label }: TooltipProps) => {
     if (active && payload && payload[0]) {
       return (
         <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700">

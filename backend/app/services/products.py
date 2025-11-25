@@ -271,9 +271,10 @@ class ProductService:
         """
         try:
             with db_manager.get_session() as session:
-                query = """
+                # Build duration string in the query to avoid parameter type issues
+                query = f"""
                     MATCH (c:Customer)-[r:PURCHASED]->(p:Product)
-                    WHERE r.purchase_date > datetime() - duration({days: $days})
+                    WHERE r.purchase_date > datetime() - duration('P{days}D')
                     WITH p,
                          count(distinct c) as recent_buyers,
                          sum(COALESCE(r.quantity, 1)) as recent_sales
@@ -283,7 +284,7 @@ class ProductService:
                     LIMIT $limit
                 """
 
-                result = session.run(query, days=f"P{days}D", limit=limit)
+                result = session.run(query, limit=limit)
 
                 products = []
                 for record in result:
