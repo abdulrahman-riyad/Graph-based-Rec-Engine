@@ -16,7 +16,18 @@ class AnalyticsService:
     @staticmethod
     def get_customer_segments() -> List[CustomerSegmentResponse]:
         """
-        Perform customer segmentation using RFM analysis
+        Perform customer segmentation using RFM analysis with comprehensive segments:
+        - Champions: High R, High F, High M (best customers)
+        - Loyal Customers: Moderate R, High F, High M
+        - Potential Loyalists: High R, Moderate F, Moderate M (recent buyers with potential)
+        - New Customers: Very High R, Low F, Low M (just started buying)
+        - Promising: High R, Low F, Low M (recent but not frequent)
+        - Need Attention: Moderate R, Moderate F, Moderate M
+        - About to Sleep: Low R, Low F, Low M
+        - At Risk: Low R, High F, High M (used to be good customers)
+        - Can't Lose Them: Very Low R, Very High F, Very High M (losing big customers)
+        - Hibernating: Very Low R, Low F, Low M
+        - Lost: Very Low R, Very Low F, Very Low M
         """
         try:
             with db_manager.get_session() as session:
@@ -24,28 +35,63 @@ class AnalyticsService:
                     MATCH (c:Customer)-[r:PURCHASED]->(p:Product)
                     WITH c,
                          count(r) as frequency,
-                         max(r.purchase_date) as last_purchase,
-                         sum(COALESCE(r.quantity, 1) * COALESCE(r.price, p.price, 0)) as monetary_value
+                         max(COALESCE(r.purchase_date, r.date)) as last_purchase,
+                         sum(COALESCE(r.quantity, 1) * COALESCE(r.price, r.unit_price, p.price, 0)) as monetary_value
 
-                    // Calculate recency in days
+                    // Calculate recency in days (handle null dates)
                     WITH c, frequency, monetary_value,
-                         duration.between(last_purchase, datetime()).days as recency_days
-                    WHERE recency_days IS NOT NULL
+                         CASE 
+                             WHEN last_purchase IS NOT NULL 
+                             THEN duration.between(last_purchase, datetime()).days
+                             ELSE 365  // Default to 1 year if no date
+                         END as recency_days
 
-                    // Assign segments based on RFM scores
+                    // Assign comprehensive RFM-based segments
                     WITH CASE
-                        WHEN recency_days <= 30 AND frequency >= 10 AND monetary_value >= 500 
+                        // Champions: Recent (<=14 days), High Frequency (>=8), High Monetary (>=300)
+                        WHEN recency_days <= 14 AND frequency >= 8 AND monetary_value >= 300 
                             THEN 'Champions'
-                        WHEN recency_days <= 60 AND frequency >= 5 AND monetary_value >= 200 
+                        
+                        // Loyal Customers: Moderate Recency (<=45 days), High Frequency (>=5), Good Monetary (>=150)
+                        WHEN recency_days <= 45 AND frequency >= 5 AND monetary_value >= 150 
                             THEN 'Loyal Customers'
-                        WHEN recency_days <= 90 AND frequency <= 2 
+                        
+                        // Potential Loyalists: Recent (<=30 days), Moderate Frequency (3-5), Moderate Monetary
+                        WHEN recency_days <= 30 AND frequency >= 3 AND frequency < 8 AND monetary_value >= 50 
+                            THEN 'Potential Loyalists'
+                        
+                        // New Customers: Very Recent (<=30 days), Low Frequency (<=2)
+                        WHEN recency_days <= 30 AND frequency <= 2 
                             THEN 'New Customers'
-                        WHEN recency_days > 90 AND recency_days <= 180 AND frequency >= 5 
+                        
+                        // Promising: Moderate Recency (30-60 days), Low Frequency, made a purchase
+                        WHEN recency_days > 30 AND recency_days <= 60 AND frequency <= 3 
+                            THEN 'Promising'
+                        
+                        // Need Attention: Moderate Recency (45-90 days), Moderate Frequency
+                        WHEN recency_days > 45 AND recency_days <= 90 AND frequency >= 3 
+                            THEN 'Need Attention'
+                        
+                        // About to Sleep: Getting inactive (60-90 days), Low activity
+                        WHEN recency_days > 60 AND recency_days <= 90 AND frequency < 3 
+                            THEN 'About to Sleep'
+                        
+                        // At Risk: Inactive (90-180 days), but was a good customer
+                        WHEN recency_days > 90 AND recency_days <= 180 AND frequency >= 4 
                             THEN 'At Risk'
-                        WHEN recency_days > 180 AND frequency >= 5 
+                        
+                        // Can't Lose Them: Very inactive (>180 days), but was a TOP customer
+                        WHEN recency_days > 180 AND frequency >= 6 AND monetary_value >= 200 
                             THEN 'Cant Lose Them'
-                        WHEN recency_days > 180 
+                        
+                        // Hibernating: Very inactive, low frequency
+                        WHEN recency_days > 180 AND recency_days <= 365 
+                            THEN 'Hibernating'
+                        
+                        // Lost: No activity in over a year
+                        WHEN recency_days > 365 
                             THEN 'Lost'
+                        
                         ELSE 'Regular'
                     END as segment,
                     count(c) as customer_count,
@@ -76,7 +122,7 @@ class AnalyticsService:
                         percentage=round(
                             (record['customer_count'] / total_customers * 100) if total_customers > 0 else 0, 2),
                         total_revenue=round((record['avg_ltv'] or 0) * (record['customer_count'] or 0), 2),
-                        growth_rate=0.0  # This would be calculated in a real implementation
+                        growth_rate=0.0  # Would require historical data to calculate
                     )
                     segments.append(segment)
 
@@ -196,36 +242,46 @@ class AnalyticsService:
     @staticmethod
     def get_basket_analysis(min_support: float = 0.01, min_confidence: float = 0.1) -> List[BasketAnalysis]:
         """
-        Perform market basket analysis
+        Perform market basket analysis with correct lift calculation
+        Lift(A→B) = P(A and B) / (P(A) * P(B)) = confidence(A→B) / support(B)
         """
         try:
             with db_manager.get_session() as session:
                 query = """
+                    // Get total customer count first
+                    MATCH (c:Customer)
+                    WITH count(distinct c) as total_customers
+                    WHERE total_customers > 0
+
                     // Find product pairs frequently bought together
                     MATCH (p1:Product)<-[:PURCHASED]-(c:Customer)-[:PURCHASED]->(p2:Product)
                     WHERE id(p1) < id(p2)  // Avoid duplicates
-                    WITH p1, p2, count(distinct c) as support_count
+                    WITH p1, p2, count(distinct c) as support_count, total_customers
 
-                    // Get total customers for support calculation
-                    MATCH (c:Customer)
-                    WITH p1, p2, support_count, count(distinct c) as total_customers
+                    // Calculate support(A,B) = count(A and B) / total_customers
+                    WITH p1, p2, support_count, total_customers,
+                         support_count * 1.0 / total_customers as support_ab
+                    WHERE support_ab > $min_support
 
-                    // Calculate support
-                    WITH p1, p2, 
-                         support_count,
-                         support_count * 1.0 / total_customers as support
-                    WHERE support > $min_support
-
-                    // Calculate confidence
+                    // Calculate support(A) = count(A) / total_customers
                     MATCH (c1:Customer)-[:PURCHASED]->(p1)
-                    WITH p1, p2, support_count, support, count(distinct c1) as p1_count
+                    WITH p1, p2, support_count, total_customers, support_ab, 
+                         count(distinct c1) as p1_count
 
+                    // Calculate support(B) = count(B) / total_customers
+                    MATCH (c2:Customer)-[:PURCHASED]->(p2)
+                    WITH p1, p2, support_count, total_customers, support_ab, p1_count,
+                         count(distinct c2) as p2_count
+
+                    // Calculate metrics:
+                    // confidence(A→B) = support(A,B) / support(A) = support_count / p1_count
+                    // lift(A→B) = confidence(A→B) / support(B) = (support_count / p1_count) / (p2_count / total_customers)
                     WITH p1.title as item1,
                          p2.title as item2,
-                         support,
+                         support_ab as support,
                          support_count * 1.0 / p1_count as confidence,
                          support_count,
-                         support / ((p1_count * 1.0 / support_count) * 0.01) as lift
+                         (support_count * 1.0 / p1_count) / (p2_count * 1.0 / total_customers) as lift
                     WHERE confidence > $min_confidence
 
                     RETURN item1, item2, support, confidence, lift, support_count
@@ -246,7 +302,7 @@ class AnalyticsService:
                         product_b=record['item2'] or 'Unknown',
                         support=round(record['support'], 4),
                         confidence=round(record['confidence'], 4),
-                        lift=round(record['lift'], 2),
+                        lift=round(record['lift'] if record['lift'] else 1.0, 2),
                         frequency=record['support_count']
                     )
                     rules.append(rule)

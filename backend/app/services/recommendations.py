@@ -34,10 +34,16 @@ class RecommendationService:
                 'graph': 0.3
             }
 
+            # Helper function to safely calculate position-based score
+            def calculate_score(results: List[Dict], index: int, weight: float) -> float:
+                if not results:
+                    return 0.0
+                return (len(results) - index) / len(results) * weight
+
             # Process collaborative filtering results
             for i, product in enumerate(collab):
                 sku = product['sku']
-                score = (len(collab) - i) / len(collab) * weights['collaborative']
+                score = calculate_score(collab, i, weights['collaborative'])
                 product_scores[sku] = product_scores.get(sku, {})
                 product_scores[sku]['score'] = product_scores[sku].get('score', 0) + score
                 product_scores[sku].update(product)
@@ -45,7 +51,7 @@ class RecommendationService:
             # Process content-based results
             for i, product in enumerate(content):
                 sku = product['sku']
-                score = (len(content) - i) / len(content) * weights['content']
+                score = calculate_score(content, i, weights['content'])
                 product_scores[sku] = product_scores.get(sku, {})
                 product_scores[sku]['score'] = product_scores[sku].get('score', 0) + score
                 product_scores[sku].update(product)
@@ -53,7 +59,7 @@ class RecommendationService:
             # Process graph-based results
             for i, product in enumerate(graph):
                 sku = product['sku']
-                score = (len(graph) - i) / len(graph) * weights['graph']
+                score = calculate_score(graph, i, weights['graph'])
                 product_scores[sku] = product_scores.get(sku, {})
                 product_scores[sku]['score'] = product_scores[sku].get('score', 0) + score
                 product_scores[sku].update(product)
@@ -90,7 +96,7 @@ class RecommendationService:
     @staticmethod
     def _collaborative_filtering(customer_id: str, limit: int) -> List[Dict]:
         """
-        Collaborative filtering based on similar customers
+        Collaborative filtering based on similar customers using Jaccard similarity
         """
         try:
             with db_manager.get_session() as session:
@@ -98,16 +104,21 @@ class RecommendationService:
                     // Find products purchased by target customer
                     MATCH (target:Customer {customer_id: $customer_id})-[:PURCHASED]->(p:Product)
                     WITH target, collect(id(p)) as targetProducts
+                    WHERE size(targetProducts) > 0
 
-                    // Find similar customers
+                    // Find other customers and their purchases
                     MATCH (other:Customer)-[:PURCHASED]->(p:Product)
-                    WHERE other <> target AND id(p) IN targetProducts
-                    WITH target, other, targetProducts, collect(id(p)) as commonProducts
+                    WHERE other <> target
+                    WITH target, targetProducts, other, collect(id(p)) as otherProducts
 
-                    // Calculate similarity
-                    WITH target, other, 
-                         size(commonProducts) * 1.0 / size(targetProducts) as similarity
-                    WHERE similarity > 0.1
+                    // Calculate Jaccard similarity: intersection / union
+                    WITH target, other, targetProducts, otherProducts,
+                         size([x IN targetProducts WHERE x IN otherProducts]) as intersection
+                    WHERE intersection > 0
+                    
+                    WITH target, other,
+                         intersection * 1.0 / (size(targetProducts) + size(otherProducts) - intersection) as similarity
+                    WHERE similarity > 0.05
 
                     // Get recommendations from similar customers
                     MATCH (other)-[:PURCHASED]->(rec:Product)
